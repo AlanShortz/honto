@@ -24,11 +24,11 @@ CONFIDENCE = {CONFIRMED: 0, SUSPECTED: 1, UNKNOWN: 2}
 
 # The measured evidence behind the context-bloat recommendation (Honto experiment C1, December 2026,
 # run on the author's own private codebase; one codebase, so a single data point, not a general result).
-C1_EVIDENCE = ("Measured: on one private codebase (a single data point, not reproducible from this repository), in a "
-               "controlled test on 12 real tasks (one agent run per task and arm, two blind judges, "
-               "hidden specs), removing a ≈150k-token README import from CLAUDE.md cut agent cost per task by 57% "
-               "(first-call context ≈ 197k → 38k tokens) with no measurable quality loss; 18 of 18 hidden specs "
-               "passed either way.")
+C1_EVIDENCE = ("Measured: in a controlled test on 12 real tasks from one codebase (one agent run per task and arm, "
+               "hidden specs, two blind judges), removing a ≈150k-token README import from CLAUDE.md cut agent cost "
+               "per task by 57% (first-call context ≈ 197k → 38k tokens). 18 of 18 hidden specs passed either way, "
+               "but the judges' quality scores agreed only at chance, so a small quality loss is not ruled out. "
+               "Trial it on your own work before adopting it.")
 
 
 @dataclass
