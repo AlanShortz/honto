@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+honto-audit-*.md
+*.egg-info/
+build/
+dist/

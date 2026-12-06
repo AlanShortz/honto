@@ -1,0 +1,160 @@
+{
+ "open_stale": [
+  {
+   "number": 11,
+   "title": "feat: big rewrite",
+   "state": "OPEN",
+   "age_days": 60,
+   "additions": 3000,
+   "deletions": 300,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   }
+  },
+  {
+   "number": 12,
+   "title": "feat: settings page",
+   "state": "OPEN",
+   "age_days": 30,
+   "additions": 2000,
+   "deletions": 200,
+   "isDraft": true,
+   "author": {
+    "login": "dev"
+   }
+  },
+  {
+   "number": 13,
+   "title": "fix: a small thing",
+   "state": "OPEN",
+   "age_days": 20,
+   "additions": 500,
+   "deletions": 50,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   }
+  },
+  {
+   "number": 14,
+   "title": "chore: fresh one",
+   "state": "OPEN",
+   "age_days": 3,
+   "additions": 100,
+   "deletions": 10,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   }
+  }
+ ],
+ "open_healthy": [
+  {
+   "number": 21,
+   "title": "feat: new thing",
+   "state": "OPEN",
+   "age_days": 5,
+   "additions": 300,
+   "deletions": 30,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   }
+  },
+  {
+   "number": 22,
+   "title": "fix: typo",
+   "state": "OPEN",
+   "age_days": 1,
+   "additions": 50,
+   "deletions": 5,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   }
+  }
+ ],
+ "closed_five": [
+  {
+   "number": 30,
+   "title": "feat: duplicate attempt 0",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 400,
+   "deletions": 40,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 10
+  },
+  {
+   "number": 31,
+   "title": "feat: duplicate attempt 1",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 800,
+   "deletions": 80,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 11
+  },
+  {
+   "number": 32,
+   "title": "feat: duplicate attempt 2",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 1200,
+   "deletions": 120,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 12
+  },
+  {
+   "number": 33,
+   "title": "feat: duplicate attempt 3",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 1600,
+   "deletions": 160,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 13
+  },
+  {
+   "number": 34,
+   "title": "feat: duplicate attempt 4",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 2000,
+   "deletions": 200,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 14
+  }
+ ],
+ "closed_none": [
+  {
+   "number": 40,
+   "title": "feat: superseded",
+   "state": "CLOSED",
+   "age_days": 40,
+   "additions": 100,
+   "deletions": 10,
+   "isDraft": false,
+   "author": {
+    "login": "dev"
+   },
+   "closed_days_ago": 12
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    # Pinned: ubuntu-latest (26.04) has no Python 3.9 build, and 3.9 is the oldest version honto supports.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests (standard library only)
+        run: python -m unittest -v
+      - name: Install and smoke-test the CLI
+        run: |
+          python -m pip install .
+          honto audit --help
+          honto audit --dry-run-access --no-github --no-sessions --repo .

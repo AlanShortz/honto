@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "honto"
+version = "0.1.0"
+description = "Experimental. honto audit: a local, read-only diagnostic of an AI-agent engineering environment"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+authors = [{ name = "Alan Shortz" }]
+dependencies = []          # standard library only; needs `git`, and optionally `gh` for CI and PR diagnostics
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.scripts]
+honto = "honto.audit:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["honto"]
+
+[tool.hatch.build.targets.sdist]
+include = ["honto", "pyproject.toml", "README.md", "LICENSE", "NOTICE"]
