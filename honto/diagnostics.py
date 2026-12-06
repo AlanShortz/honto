@@ -22,13 +22,11 @@ SEVERITY = {"high": 0, "medium": 1, "low": 2}
 CONFIRMED, SUSPECTED, UNKNOWN = "confirmed", "suspected", "unknown"
 CONFIDENCE = {CONFIRMED: 0, SUSPECTED: 1, UNKNOWN: 2}
 
-# The measured evidence behind the context-bloat recommendation (Honto experiment C1, December 2026,
-# run on the author's own private codebase; one codebase, so a single data point, not a general result).
-C1_EVIDENCE = ("Measured: in a controlled test on 12 real tasks from one codebase (one agent run per task and arm, "
-               "hidden specs, two blind judges), removing a ≈150k-token README import from CLAUDE.md cut agent cost "
-               "per task by 57% (first-call context ≈ 197k → 38k tokens). 18 of 18 hidden specs passed either way, "
-               "but the judges' quality scores agreed only at chance, so a small quality loss is not ruled out. "
-               "Trial it on your own work before adopting it.")
+# Why the recommendation is worth testing. Specific results from the author's private experiment are not published
+# until approved; the advice is to trial the change on your own work, not to trust a number from elsewhere.
+C1_EVIDENCE = ("Large always-loaded instructions are re-sent on every model call, so they multiply cost; a controlled "
+               "trial on your own tasks (same model and tasks, with and without the import, judged by hidden tests) "
+               "is the way to tell whether removing them costs any quality. Trial it before adopting it.")
 
 
 @dataclass

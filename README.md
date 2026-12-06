@@ -116,9 +116,8 @@ maintainers may still be tracking it under other words.
 - **The regression signal** links fix commits to the changes they fix using commit subjects and `git blame`; it can
   count bulk commits such as translation syncs as fixes. It is a suspected signal only.
 - **Misses are not measured exhaustively.** The evaluations' miss counts are lower bounds from a short manual look.
-- **One measured number in the report comes from a single private codebase:** the context-size recommendation
-  quotes a controlled test (12 tasks, 57% lower agent cost after removing a ≈150k-token import; the quality check was weak — hidden specs all passed, but two blind judges agreed only at chance). It cannot be
-  reproduced from this repository and is one data point, not a general result.
+- **The context-size recommendation is a suggestion to test, not a measured result for your codebase.** Run a
+  controlled trial on your own tasks before adopting it.
 - Developed and run on macOS; the CI workflow runs the tests on Linux. Windows is untested.
 
 ## Evaluation

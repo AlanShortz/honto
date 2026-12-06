@@ -5,11 +5,11 @@ Delete this file in the commit that publishes, or keep it as the record; it cont
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Rights and authorship | **RED: owner confirmation needed** (below) |
+| 1 | Rights and authorship | green: the owner confirmed ownership on 2026-12-06 (see the publication record) |
 | 2 | Secret, private-data and employer-name scan | green: 0 secrets; 7 private references found and fixed |
 | 3 | Dependency licences, LICENSE, NOTICE | green: no dependencies |
 | 4 | Clean install, run, uninstall | green, with one documented macOS quirk |
-| 5 | SECURITY.md | amber: the alternative contact is a placeholder; private vulnerability reporting must be switched on when public (see 5) |
+| 5 | SECURITY.md | green: reports go through GitHub private vulnerability reporting (enabled at publication); no personal contact published (see 5) |
 | 6 | CONTRIBUTING.md | green |
 | 7 | README.md | green |
 | 8 | Example report | green |
@@ -142,3 +142,11 @@ concentrated in `test_audit_v1.py`, `test_sessions.py`, `test_github.py` and `te
 Ubuntu 24.04 for Python 3.9, 3.10, 3.11, 3.12 and 3.13, with read-only `contents` permission. It is pinned to
 24.04 because `ubuntu-latest` (26.04) has no Python 3.9 build: the first private run failed only on that (the other
 four versions passed). It runs on every push, so it already runs while the repository is private.
+
+
+## Publication record (2026-12-06)
+
+- **Rights:** the owner (AlanShortz) confirmed on 2026-12-06 that he owns Honto's code. Item 1 is green.
+- **Private-experiment figures:** C1 numbers are removed from the README and the tool until approved for publication.
+- **Security:** GitHub private vulnerability reporting is enabled at publication; there is no separate contact.
+- Made public as an experimental 0.1.0 release.

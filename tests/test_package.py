@@ -166,13 +166,14 @@ class InstructionDiscoveryTest(unittest.TestCase):
     def test_mutation_root_files_not_scanned(self):
         assert_mutation_kills(self, self.check_discovery, ("honto.adapters.git_repo.ROOT_INSTRUCTIONS", []))
 
-    def test_static_finding_cites_the_measured_result(self):
+    def test_static_finding_recommends_a_trial_not_a_borrowed_number(self):
         sec = dx.context([], list(self.files().values()))
         self.assertEqual([f.title for f in sec.findings], ["local/r: CLAUDE.md @imports 60,000 bytes into every session"])
         f = sec.findings[0]
         self.assertEqual(f.confidence, dx.SUSPECTED)
         self.assertIn("replace `@handbook.md` with a one-line pointer", f.intervention)
-        self.assertIn("57%", f.intervention)
+        self.assertIn("controlled trial on your own tasks", f.intervention)
+        self.assertNotIn("57%", f.intervention)   # no private-experiment figure in the public tool
         self.assertIn("/pkg/AGENTS.md | 14 | AGENTS.md readers (Codex, …) | in that directory |", "\n".join(sec.body))
 
     def test_a_large_file_without_imports_is_flagged_too(self):

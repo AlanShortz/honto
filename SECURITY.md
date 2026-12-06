@@ -6,7 +6,6 @@ Please report security problems privately, not in a public issue.
 
 - **Preferred:** use GitHub's private vulnerability reporting on this repository: the **Security** tab, then
   **Report a vulnerability**. Only the maintainers can see the report.
-- **Alternative contact:** _[maintainer contact to be added before publication]_
 
 Please include the version (`pip show honto`), what you ran, and what you saw. We aim to acknowledge a report
 within 7 days. This is an experimental 0.x project maintained by one person, so there is no bug bounty and no
