@@ -1,0 +1,361 @@
+# Reusable workflow (experimental): a bounded A/B agent experiment on your own recently merged PRs, run in YOUR
+# GitHub Actions under YOUR model account. Docs: docs/experiments.md. Call it from a workflow in your repository:
+#
+#   on: workflow_dispatch
+#   permissions: { contents: read }
+#   jobs:
+#     experiment:
+#       uses: AlanShortz/honto/.github/workflows/experiment.yml@<40-character sha>
+#       with: { spec: experiments/my-question/spec.json, harness_ref: <the same sha> }
+#       secrets: { model_token: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+#
+# mode=check      validate the spec and build the agent inputs; no agent, no tests.
+# mode=calibrate  for each task, the PR's tests at base (must fail) and at merge (must pass); no agent.
+# mode=run        agents (tasks x arms x repeats) -> hidden-test grades -> optional judge -> report.
+#
+# Credentials, per job. Every checkout has persist-credentials: false, so no token is left in .git/config.
+#   setup      none (GITHUB_TOKEN contents:read reaches the checkout step only).
+#   agent      the model token, in the isolation-check and agent steps only, moved to the provider's one variable
+#              (with_token.sh). The agent runs as an unprivileged user (no sudo, cannot read the runner's home),
+#              on the PR's base with all later history and every remote removed. A step fails the job if the agent
+#              user can see any secret-shaped variable but the model token, or a credential or escape route.
+#   grade      none. Agent-written code and the tests run as the unprivileged user.
+#   calibrate  none. Same as grade, without an agent's diff.
+#   judge      (optional) the judge key, in the judge step only. The judge reads blinded diffs as text.
+#   report     none.
+name: honto-experiment
+on:
+  workflow_call:
+    inputs:
+      spec:
+        description: "Path of the experiment spec in your repository"
+        type: string
+        required: true
+      harness_ref:
+        description: "The AlanShortz/honto commit (40-character sha) this workflow is called at: the same sha as in `uses:`"
+        type: string
+        required: true
+      mode:
+        description: "check, calibrate or run"
+        type: string
+        default: run
+    secrets:
+      model_token:
+        description: "The agent's model token (for Claude Code: a `claude setup-token` token or an API key, as the spec's agent.token_env says)"
+        required: false
+      judge_key:
+        description: "Optional: the key your judge command uses"
+        required: false
+permissions:
+  contents: read
+# One experiment at a time per repository; with the spec's max_parallel, at most that many agents ever run at once.
+concurrency:
+  group: honto-experiment-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.check.outputs.matrix }}
+      tasks: ${{ steps.check.outputs.tasks }}
+      max_parallel: ${{ steps.check.outputs.max_parallel }}
+      max_hits: ${{ steps.check.outputs.max_hits }}
+      agent_job_timeout: ${{ steps.check.outputs.agent_job_timeout }}
+      grade_job_timeout: ${{ steps.check.outputs.grade_job_timeout }}
+      python_version: ${{ steps.check.outputs.python_version }}
+      node_version: ${{ steps.check.outputs.node_version }}
+      judge: ${{ steps.check.outputs.judge }}
+    steps:
+      - name: Inputs
+        env: { MODE: "${{ inputs.mode }}", REF: "${{ inputs.harness_ref }}" }
+        run: |
+          case "$MODE" in check|calibrate|run) ;; *) echo "mode must be check, calibrate or run" >&2; exit 1 ;; esac
+          if ! [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then echo "harness_ref must be a full commit sha (pin the harness)" >&2; exit 1; fi
+      - uses: actions/checkout@v4
+        with: { path: config, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - name: Validate the spec (tasks hash, calibration, budget) and build the matrix
+        id: check
+        env: { SPEC: "${{ inputs.spec }}", MODE: "${{ inputs.mode }}" }
+        run: |
+          flag=()
+          if [ "$MODE" = calibrate ]; then flag=(--allow-uncalibrated); fi
+          python3 -I harness/honto/experiments/hx.py check --spec "config/$SPEC" --github-output "$GITHUB_OUTPUT" "${flag[@]}"
+          python3 -I harness/honto/experiments/hx.py bundle --spec "config/$SPEC" --out bundles "${flag[@]}"
+          mkdir -p status && echo '{"run": "setup", "usage_limit": false}' > status/setup.json
+      - uses: actions/upload-artifact@v4
+        with: { name: agent-inputs, path: bundles/agent-inputs }
+      - uses: actions/upload-artifact@v4
+        with: { name: grade-inputs, path: bundles/grade-inputs }
+      # The agent jobs' usage-limit gate counts every status-* artifact; this one always exists.
+      - uses: actions/upload-artifact@v4
+        with: { name: status-setup, path: status }
+
+  calibrate:
+    needs: setup
+    if: inputs.mode == 'calibrate'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.setup.outputs.grade_job_timeout) }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.tasks) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: grade-inputs, path: gi }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - name: The experiment user and a read-only harness
+        run: |
+          sudo install -d -m 755 /opt/hx && sudo cp -r harness/honto /opt/hx/ && sudo chmod -R a+rX,go-w /opt/hx
+          /opt/hx/honto/experiments/as_agent.sh --create
+      - uses: actions/checkout@v4
+        with: { path: target, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        if: needs.setup.outputs.python_version != ''
+        with: { python-version: "${{ needs.setup.outputs.python_version }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ needs.setup.outputs.node_version }}" }
+      - name: The PR's tests at base (must fail) and at merge (must pass), as the experiment user (no secrets)
+        env: { TASK: "${{ matrix.task }}" }
+        run: |
+          X=/opt/hx/honto/experiments
+          sudo install -d -o hxagent -g hxagent /srv/hx
+          sudo cp -r target /srv/hx/repo && sudo cp -r gi /srv/hx/gi && sudo chown -R hxagent:hxagent /srv/hx
+          mkdir -p out
+          for mode in base merge; do
+            $X/as_agent.sh -C /srv/hx python3 -I $X/hx.py grade --repo /srv/hx/repo --tasks /srv/hx/gi/tasks.json \
+              --repository /srv/hx/gi/repository.json --task "$TASK" --mode "$mode" --log "/srv/hx/$mode.log" > "out/$mode.json"
+            # shellcheck disable=SC2024   # read as root, written as the runner: intended
+            sudo cat "/srv/hx/$mode.log" > "out/$mode.log"
+            cat "out/$mode.json"
+          done
+          if ! jq -e '.pass == false' out/base.json > /dev/null || ! jq -e '.pass == true' out/merge.json > /dev/null; then
+            echo "::warning::$TASK does not calibrate; drop it"; tail -40 out/base.log out/merge.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "calibrate-${{ matrix.task }}", path: out }
+
+  agent:
+    needs: setup
+    if: inputs.mode == 'run'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.setup.outputs.agent_job_timeout) }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.setup.outputs.max_parallel) }}
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: agent-inputs, path: inputs }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "status-*", path: statuses, merge-multiple: true }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - name: The experiment user (no sudo; the runner's home closed to it) and a read-only harness
+        run: |
+          sudo install -d -m 755 /opt/hx && sudo cp -r harness/honto /opt/hx/ && sudo chmod -R a+rX,go-w /opt/hx
+          /opt/hx/honto/experiments/as_agent.sh --create
+      - name: Budget gate (stop after the spec's number of usage-limit errors)
+        env: { MAX_HITS: "${{ needs.setup.outputs.max_hits }}" }
+        run: python3 -I /opt/hx/honto/experiments/hx.py gate --dir statuses --max-hits "$MAX_HITS"
+      - uses: actions/checkout@v4
+        with: { path: target, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        if: needs.setup.outputs.python_version != ''
+        with: { python-version: "${{ needs.setup.outputs.python_version }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ needs.setup.outputs.node_version }}" }
+      - name: Pin the base, drop later history and remotes, apply the arm, hand the repo to the experiment user (no secrets)
+        env: { TASK: "${{ matrix.task }}", ARM: "${{ matrix.arm }}" }
+        run: |
+          X=/opt/hx/honto/experiments
+          python3 -I $X/hx.py isolate --repo target --base "$(jq -r .base "inputs/tasks/$TASK.json")"
+          sudo install -d -m 755 /opt/hx-run
+          python3 -I $X/hx.py overlay --repo target --arm-dir "inputs/arms/$ARM" --start-file start
+          sudo cp start inputs/agent.json "/opt/hx-run/" && sudo cp "inputs/tasks/$TASK.json" /opt/hx-run/task.json
+          sudo cp -r "inputs/arms/$ARM" /opt/hx-run/arm && sudo chmod -R a+rX,go-w /opt/hx-run
+          sudo install -d -o hxagent -g hxagent /home/hxagent/work
+          sudo mv target /home/hxagent/work/repo && sudo chown -R hxagent:hxagent /home/hxagent/work/repo
+          rm -rf inputs
+      - name: Setup command, as the experiment user (no secrets in this step)
+        run: |
+          SETUP=$(jq -r .setup_command /opt/hx-run/agent.json)
+          if [ -n "$SETUP" ]; then /opt/hx/honto/experiments/as_agent.sh -C /home/hxagent/work/repo bash -c "$SETUP"; fi
+      - name: Install the agent CLI (pinned in the spec)
+        run: |
+          case "$(jq -r .provider /opt/hx-run/agent.json)" in
+            claude-code) npm install --global "@anthropic-ai/claude-code@$(jq -r .version /opt/hx-run/agent.json)"
+                         /opt/hx/honto/experiments/as_agent.sh claude --version ;;
+            *) echo "no installer for this provider yet" >&2; exit 1 ;;
+          esac
+      # The same env block as the agent step below (tests/test_experiments_workflow.py keeps them identical), run
+      # through the same wrappers: what this step sees is what the agent sees.
+      - name: Isolation check (fails on any secret-shaped variable but the model token, or a credential or escape route)
+        env:
+          HONTO_MODEL_TOKEN: ${{ secrets.model_token }}
+        run: |
+          X=/opt/hx/honto/experiments
+          VAR=$(jq -r .token_env /opt/hx-run/agent.json)
+          $X/with_token.sh /opt/hx-run/agent.json python3 -I $X/hx.py envcheck --allow "$VAR" --allow HONTO_MODEL_VAR --require "$VAR"
+          $X/with_token.sh /opt/hx-run/agent.json $X/as_agent.sh python3 -I $X/hx.py envcheck --allow "$VAR" --require "$VAR"
+          $X/with_token.sh /opt/hx-run/agent.json $X/as_agent.sh python3 -I $X/hx.py isolation --home /home/hxagent \
+            --repo /home/hxagent/work/repo --runner-home "$HOME"
+      - name: Run the agent (the model token only; turn and wall caps from the spec)
+        id: agent
+        env:
+          HONTO_MODEL_TOKEN: ${{ secrets.model_token }}
+        run: |
+          X=/opt/hx/honto/experiments
+          $X/with_token.sh /opt/hx-run/agent.json python3 -I $X/hx.py run-agent --agent /opt/hx-run/agent.json \
+            --arm-dir /opt/hx-run/arm --task /opt/hx-run/task.json --workdir /home/hxagent/work/repo \
+            --wrapper $X/as_agent.sh --out out
+      - name: Collect the run (the diff since the setup commit without the arm's files, metrics, status)
+        id: collect
+        if: always() && steps.agent.outcome != 'skipped'
+        env: { RUN: "${{ matrix.run }}", TASK: "${{ matrix.task }}", ARM: "${{ matrix.arm }}", REP: "${{ matrix.rep }}" }
+        run: |
+          X=/opt/hx/honto/experiments
+          mkdir -p run status
+          $X/as_agent.sh -C /home/hxagent/work/repo python3 -I $X/hx.py collect --repo /home/hxagent/work/repo \
+            --arm-dir /opt/hx-run/arm --start "$(cat /opt/hx-run/start)" > run/arm.diff
+          python3 -I $X/hx.py status --transcript out/transcript.jsonl --stderr out/agent.stderr \
+            --exit-code "$(cat out/exit_code 2> /dev/null || echo 255)" --metrics-out run/metrics.json \
+            --run "$RUN" --task "$TASK" --arm "$ARM" --rep "$REP" > run/status.json
+          cp out/transcript.jsonl out/agent.stderr run/ 2> /dev/null || true
+          find run -type l -print -delete    # a link could point the artifact upload at the runner's files
+          cp run/status.json "status/$RUN.json"
+          cat run/status.json
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.collect.outcome != 'skipped'
+        with: { name: "status-${{ matrix.run }}", path: status, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.collect.outcome != 'skipped'    # a failed run still has a cost and a transcript
+        with: { name: "run-${{ matrix.run }}", path: run, overwrite: true, if-no-files-found: ignore }
+      - name: An agent that errored (auth, limits) fails the job instead of passing with an empty diff
+        run: jq -e '.is_error != true and .calls > 1' run/metrics.json > /dev/null
+
+  grade:
+    needs: [setup, agent]
+    # Grade every agent that finished, even when another agent in the matrix failed.
+    if: ${{ !cancelled() && inputs.mode == 'run' && needs.setup.result == 'success' && needs.agent.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.setup.outputs.grade_job_timeout) }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: grade-inputs, path: gi }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true      # no artifact when the agent job failed before collecting; graded as missing
+        with: { name: "run-${{ matrix.run }}", path: run }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - name: The experiment user and a read-only harness
+        run: |
+          sudo install -d -m 755 /opt/hx && sudo cp -r harness/honto /opt/hx/ && sudo chmod -R a+rX,go-w /opt/hx
+          /opt/hx/honto/experiments/as_agent.sh --create
+      - uses: actions/checkout@v4
+        with: { path: target, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        if: needs.setup.outputs.python_version != ''
+        with: { python-version: "${{ needs.setup.outputs.python_version }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ needs.setup.outputs.node_version }}" }
+      - name: The PR's own tests against the arm's diff, as the experiment user (no secrets in this step)
+        env: { RUN: "${{ matrix.run }}", TASK: "${{ matrix.task }}", ARM: "${{ matrix.arm }}", REP: "${{ matrix.rep }}" }
+        run: |
+          X=/opt/hx/honto/experiments
+          sudo install -d -o hxagent -g hxagent /srv/hx
+          sudo cp -r target /srv/hx/repo && sudo cp -r gi /srv/hx/gi
+          if [ -f run/arm.diff ]; then sudo cp run/arm.diff /srv/hx/arm.diff; fi
+          sudo chown -R hxagent:hxagent /srv/hx
+          $X/as_agent.sh -C /srv/hx python3 -I $X/hx.py grade --repo /srv/hx/repo --tasks /srv/hx/gi/tasks.json \
+            --repository /srv/hx/gi/repository.json --task "$TASK" --diff /srv/hx/arm.diff --log /srv/hx/grade.log \
+            --run "$RUN" --arm "$ARM" --rep "$REP" > grade.json
+          # shellcheck disable=SC2024   # read as root, written as the runner: intended
+          sudo cat /srv/hx/grade.log > grade.log 2> /dev/null || true
+          cat grade.json; tail -60 grade.log
+      - uses: actions/upload-artifact@v4
+        with: { name: "grade-${{ matrix.run }}", path: "grade.json\ngrade.log", overwrite: true }
+
+  judge:
+    needs: [setup, agent]
+    if: ${{ !cancelled() && inputs.mode == 'run' && needs.setup.outputs.judge == 'true' && needs.agent.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.tasks) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: agent-inputs, path: inputs }
+      - uses: actions/download-artifact@v4
+        with: { name: grade-inputs, path: gi }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "run-${{ matrix.task }}-*", path: runs }
+      - uses: actions/checkout@v4
+        with: { path: config, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - name: Blind the diffs (shuffled labels; the map leaves this job's disk before the judge runs)
+        env: { TASK: "${{ matrix.task }}" }
+        run: |
+          python3 -I harness/honto/experiments/hx.py judge-prep --runs runs --task "$TASK" \
+            --task-file "inputs/tasks/$TASK.json" --out judge
+          mkdir -p map && mv judge/blind-map.json map/
+      - uses: actions/upload-artifact@v4
+        with: { name: "judgemap-${{ matrix.task }}", path: map }
+      - name: Judge (your command, your key; it reads diffs as text and must not run them)
+        env:
+          HONTO_JUDGE_KEY: ${{ secrets.judge_key }}
+        run: |
+          rm -rf map runs
+          if [ -z "$HONTO_JUDGE_KEY" ]; then echo "the spec has a judge but the judge_key secret is empty" >&2; exit 1; fi
+          export HONTO_JUDGE_INPUT="$PWD/judge/input" HONTO_JUDGE_OUTPUT="$PWD/judge/verdicts.json"
+          CMD=$(jq -r .command gi/judge.json)
+          (cd config && bash -c "$CMD")
+          jq -e 'type == "object"' judge/verdicts.json > /dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: "judgeverdicts-${{ matrix.task }}", path: judge/verdicts.json }
+
+  report:
+    needs: [setup, agent, grade, judge]
+    if: ${{ !cancelled() && inputs.mode == 'run' && needs.setup.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: config, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: AlanShortz/honto, ref: "${{ inputs.harness_ref }}", path: harness, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "run-*", path: artifacts }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "grade-*", path: artifacts }
+      - uses: actions/download-artifact@v4
+        if: needs.setup.outputs.judge == 'true'
+        with: { pattern: "judge*", path: judging }
+      - name: Report (the pre-registered decision rule on the bootstrap interval)
+        env:
+          SPEC: ${{ inputs.spec }}
+          HARNESS_REF: ${{ inputs.harness_ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          X=harness/honto/experiments
+          for m in judging/judgemap-*/blind-map.json; do
+            [ -f "$m" ] || continue
+            task=${m#judging/judgemap-}; task=${task%/blind-map.json}
+            v="judging/judgeverdicts-$task/verdicts.json"
+            if [ -f "$v" ]; then mkdir -p "artifacts/judge-$task" && python3 -I $X/hx.py judge-unblind --map "$m" --verdicts "$v" > "artifacts/judge-$task/judge.json"; fi
+          done
+          python3 -I $X/hx.py report --spec "config/$SPEC" --runs artifacts --out report.md --json results.json \
+            --provenance "harness=AlanShortz/honto@$HARNESS_REF" --provenance "workflow run=$RUN_URL" \
+            --provenance "spec last committed=$(git -C config log -1 --format='%H %cI' -- "$SPEC")" > /dev/null
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: report, path: "report.md\nresults.json" }

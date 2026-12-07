@@ -148,6 +148,22 @@ Caveats, which matter as much as the numbers:
   transient GitHub errors are now retried. Those post-evaluation changes are in this release and have not been
   re-evaluated.
 
+## Experiments (milestone 1, experimental)
+
+After an audit finding, you may want to test a fix before you adopt it: "does our CLAUDE.md variant X do as well
+as Y on our recent merged PRs?" `python3 -m honto.experiments` and the reusable workflow
+`.github/workflows/experiment.yml` run a bounded A/B experiment **in your own GitHub Actions, under your own model
+account**. The pieces:
+- tasks from your recently merged PRs that came with tests;
+- N arms that overlay instruction files, a model or agent flags;
+- grading by the PR's own tests with your test command;
+- an optional judge using your own key;
+- a pre-registered decision rule on a confidence interval;
+- a report.
+
+The package itself still makes no model or network calls: the agent runs in your CI, and nothing reaches Honto.
+No agent has run through the workflow yet. See [docs/experiments.md](docs/experiments.md), including its limits.
+
 ## Example report
 
 [docs/example-report.md](docs/example-report.md) is an unedited report on a public repository, generated with this
