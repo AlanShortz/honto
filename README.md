@@ -150,6 +150,14 @@ Caveats, which matter as much as the numbers:
 
 ## Experiments (milestone 1, experimental)
 
+> **Withdrawn (2026-12-08).** The reusable experiment workflow has been removed. An independent security
+> review found that code run by the experiment agent could reach the runner's privileges: it could replace
+> binaries the runner later executes, and read root-readable files through a symlink. In a partner's CI, that
+> could expose tokens and let the agent alter its own grade. Do not run earlier copies of `experiment.yml`. The
+> library code stays for local, offline use (selection and grading, no agents). The workflow returns only after
+> the fix passes an independent review.
+
+
 After an audit finding, you may want to test a fix before you adopt it: "does our CLAUDE.md variant X do as well
 as Y on our recent merged PRs?" `python3 -m honto.experiments` and the reusable workflow
 `.github/workflows/experiment.yml` run a bounded A/B experiment **in your own GitHub Actions, under your own model

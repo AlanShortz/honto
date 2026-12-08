@@ -5,7 +5,7 @@ Before any run (locally, on your clone):
   calibrate   keep tasks whose hidden tests fail at base and pass at merge      -> marks tasks.json
   check       validate the spec, the tasks file's hash and the budget            (also emits the workflow matrix)
 
-Inside the workflow (see .github/workflows/experiment.yml):
+Inside the (withdrawn, see docs/experiments.md) experiment workflow:
   bundle, isolate, overlay, envcheck, isolation, run-agent, collect, status, gate, grade, judge-prep, judge-unblind,
   report
 """
