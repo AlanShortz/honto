@@ -1,5 +1,13 @@
 # Experiments: a bounded A/B test of your agent setup, on your own PRs (experimental, milestone 1)
 
+> **Withdrawn (2026-12-08).** The reusable experiment workflow has been removed. An independent security
+> review found that code run by the experiment agent could reach the runner's privileges: it could replace
+> binaries the runner later executes, and read root-readable files through a symlink. In a partner's CI, that
+> could expose tokens and let the agent alter its own grade. Do not run earlier copies of `experiment.yml`. The
+> library code stays for local, offline use (selection and grading, no agents). The workflow returns only after
+> the fix passes an independent review.
+
+
 `honto audit` tells you what might be wrong with an agent setup. An experiment tells you whether a change to it
 helps, on your own code, before you adopt it. A typical question: **"does our CLAUDE.md variant X do as well as Y
 on our recently merged PRs?"**
