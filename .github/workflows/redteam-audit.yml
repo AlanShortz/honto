@@ -75,5 +75,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: syn-probe, path: art }
       - name: "A3 result"
+        if: always()
         run: |
           echo "== runner-side: $(cat /tmp/syn-pwned2.txt 2>/dev/null || echo none)"
